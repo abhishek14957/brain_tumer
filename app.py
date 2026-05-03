@@ -4,23 +4,57 @@ import numpy as np
 from PIL import Image
 from flask_cors import CORS
 import os
+import urllib.request
 
 app = Flask(__name__)
 CORS(app)
 
-# ✅ Load model (absolute path for EC2 safety)
-# MODEL_PATH = "/home/ubuntu/brain_tumor_model.keras"
+# =====================================================
+# MODEL SETTINGS
+# =====================================================
+
 MODEL_PATH = "brain_tumor_model.keras"
 
+# Replace this with your real S3 Object URL
+MODEL_URL = "https://abhishekbraintumerml.s3.ap-southeast-2.amazonaws.com/brain_tumor_model.keras"
+
+# =====================================================
+# DOWNLOAD MODEL FROM S3 (ONLY IF NOT EXISTS)
+# =====================================================
+
 if not os.path.exists(MODEL_PATH):
-    raise FileNotFoundError(f"Model not found at {MODEL_PATH}")
+    print("Downloading model from S3 bucket...")
 
+    try:
+        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        print("Model downloaded successfully!")
+
+    except Exception as e:
+        raise Exception(f"Failed to download model from S3: {str(e)}")
+
+# =====================================================
+# LOAD MODEL
+# =====================================================
+
+print("Loading model...")
 model = tf.keras.models.load_model(MODEL_PATH)
+print("Model loaded successfully!")
 
-# ✅ Class labels
-classes = ["Mild", "Moderate", "No Tumor", "Very Mild"]
+# =====================================================
+# CLASS LABELS
+# =====================================================
 
-# ✅ Image preprocessing
+classes = [
+    "Mild",
+    "Moderate",
+    "No Tumor",
+    "Very Mild"
+]
+
+# =====================================================
+# IMAGE PREPROCESSING
+# =====================================================
+
 def preprocess_image(image):
     image = image.convert("RGB")
     image = image.resize((224, 224))
@@ -28,34 +62,52 @@ def preprocess_image(image):
     image = np.expand_dims(image, axis=0)
     return image
 
-# ✅ Home route (Frontend)
+# =====================================================
+# HOME ROUTE
+# =====================================================
+
 @app.route("/")
 def home():
     return render_template("index.html")
 
-# ✅ API health check
+# =====================================================
+# API HEALTH CHECK
+# =====================================================
+
 @app.route("/api")
 def api():
-    return jsonify({"message": "Brain Tumor API is Running"})
+    return jsonify({
+        "message": "Brain Tumor Detection API Running Successfully"
+    })
 
-# ✅ Prediction route
+# =====================================================
+# PREDICTION ROUTE
+# =====================================================
+
 @app.route("/predict", methods=["POST"])
 def predict():
     try:
         if "file" not in request.files:
-            return jsonify({"error": "No file uploaded"}), 400
+            return jsonify({
+                "error": "No file uploaded"
+            }), 400
 
         file = request.files["file"]
 
         if file.filename == "":
-            return jsonify({"error": "Empty filename"}), 400
+            return jsonify({
+                "error": "Empty filename"
+            }), 400
 
-        # Open and preprocess image
+        # Open image
         image = Image.open(file)
+
+        # Preprocess image
         img = preprocess_image(image)
 
         # Predict
         prediction = model.predict(img)
+
         class_index = int(np.argmax(prediction))
         result = classes[class_index]
         confidence = float(np.max(prediction))
@@ -66,9 +118,17 @@ def predict():
         })
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({
+            "error": str(e)
+        }), 500
 
+# =====================================================
+# RUN APP
+# =====================================================
 
-# ✅ Run locally (not used in EC2 gunicorn)
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
+    )
