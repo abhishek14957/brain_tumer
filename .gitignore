@@ -2,5 +2,4 @@ venv/
 .venv/
 _pycache_/
 *.pyc
-brain_tumor_model.keras
 Combined Dataset/
