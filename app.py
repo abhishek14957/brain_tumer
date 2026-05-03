@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from flask_cors import CORS
 import os
-import urllib.request
+import boto3
 
 app = Flask(__name__)
 CORS(app)
@@ -15,18 +15,26 @@ CORS(app)
 
 MODEL_PATH = "brain_tumor_model.keras"
 
-# Replace this with your real S3 Object URL
-MODEL_URL = "https://abhishekbraintumerml.s3.ap-southeast-2.amazonaws.com/brain_tumor_model.keras"
+# Your S3 bucket details
+BUCKET_NAME = "abhishekbraintumerml"
+MODEL_KEY = "brain_tumor_model.keras"
 
 # =====================================================
-# DOWNLOAD MODEL FROM S3 (ONLY IF NOT EXISTS)
+# DOWNLOAD MODEL FROM S3 USING BOTO3 (PRIVATE BUCKET SAFE)
 # =====================================================
 
 if not os.path.exists(MODEL_PATH):
-    print("Downloading model from S3 bucket...")
+    print("Downloading model from S3 using boto3...")
 
     try:
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        s3 = boto3.client("s3")
+
+        s3.download_file(
+            BUCKET_NAME,
+            MODEL_KEY,
+            MODEL_PATH
+        )
+
         print("Model downloaded successfully!")
 
     except Exception as e:
@@ -99,10 +107,8 @@ def predict():
                 "error": "Empty filename"
             }), 400
 
-        # Open image
+        # Open and preprocess image
         image = Image.open(file)
-
-        # Preprocess image
         img = preprocess_image(image)
 
         # Predict
